@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusSlot | Smart Room Booking</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="glow glow-one"></div>
+    <div class="glow glow-two"></div>
+
+    <header class="topbar">
+        <a class="brand" href="/">
+            <span class="brand-icon">C</span>
+            <span>Campus<span class="brand-light">Slot</span></span>
+        </a>
+        <span class="top-label">CAMPUS SPACE, SIMPLIFIED</span>
+    </header>
+
+    <main class="container">
+        <section class="hero">
+            <div class="hero-copy">
+                <p class="eyebrow">YOUR SPACE. YOUR TIME.</p>
+                <h1>Find your focus.<br><span>Book your space.</span></h1>
+                <p class="hero-text">Reserve campus study rooms in seconds. No clashes, no confusion — just a better way to make space for great ideas.</p>
+                <a class="primary-link" href="#booking">Book a room <span>↗</span></a>
+            </div>
+            <div class="hero-art" aria-label="CampusSlot booking illustration">
+                <div class="art-card">
+                    <div class="art-top"><span>ROOM STATUS</span><span class="live-dot">● LIVE</span></div>
+                    <div class="art-number">{{ "%02d"|format(rooms|length) }}</div>
+                    <div class="art-caption">STUDY ROOMS</div>
+                    <div class="art-line"></div>
+                    <div class="art-bottom"><span>Plan less.</span><strong>Focus more.</strong></div>
+                </div>
+                <div class="floating-tag">✦ Smart scheduling</div>
+            </div>
+        </section>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="messages">
+              {% for category, message in messages %}
+                <div class="alert {{ category }}">{{ message }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        <section class="stats">
+            <div class="stat"><span class="stat-value">{{ rooms|length }}</span><span class="stat-label">AVAILABLE ROOMS</span></div>
+            <div class="stat"><span class="stat-value">{{ day_count }}</span><span class="stat-label">BOOKINGS ON THIS DATE</span></div>
+            <div class="stat"><span class="stat-value">{{ rooms_free_all_day }}</span><span class="stat-label">FREE ALL DAY</span></div>
+        </section>
+
+        <section class="panel date-panel" id="availability">
+            <div class="section-heading">
+                <div><p class="eyebrow">PICK A DATE</p><h2>Room availability</h2></div>
+                <span class="step-pill">{{ selected_label|upper }}</span>
+            </div>
+            <form class="date-bar" method="GET" action="{{ url_for('index') }}#availability">
+                {% if prev_date %}
+                <a class="date-nav" href="{{ url_for('index', date=prev_date, view='all' if show_all else None) }}#availability" aria-label="Previous day">←</a>
+                {% else %}
+                <span class="date-nav disabled" aria-hidden="true">←</span>
+                {% endif %}
+                <input id="date-select" class="date-input" type="date" name="date" value="{{ selected }}" min="{{ today }}" aria-label="Select a date" required onchange="this.form.submit()">
+                <a class="date-nav" href="{{ url_for('index', date=next_date, view='all' if show_all else None) }}#availability" aria-label="Next day">→</a>
+                {% if not is_today %}<a class="today-link" href="{{ url_for('index') }}#availability">Today</a>{% endif %}
+                {% if show_all %}<input type="hidden" name="view" value="all">{% endif %}
+            </form>
+
+            <div class="legend">
+                <span><i class="dot free"></i>Free</span>
+                <span><i class="dot busy"></i>Booked</span>
+                <span class="legend-tip">Tip: click a free slot to start a booking.</span>
+            </div>
+
+            <div class="grid-wrap">
+                <div class="avail-grid">
+                    <div class="grid-row grid-head">
+                        <div class="grid-room"></div>
+                        {% for hour in range(24) %}<div class="grid-hour">{{ "%02d"|format(hour) }}</div>{% endfor %}
+                    </div>
+                    {% for info in room_info %}
+                    {% set cells = grid[info.name] %}
+                    <div class="grid-row">
+                        <div class="grid-room"><strong>{{ info.name }}</strong><small>{{ info.seats }} seats · {{ info.type }}</small></div>
+                        {% for hour in range(24) %}
+                            {% if cells[hour] %}
+                            <div class="cell busy" title="{{ cells[hour].name }} · {{ '%02d:00'|format(cells[hour].start|int) }}–{{ '%02d:00'|format(cells[hour].end|int) if cells[hour].end|int < 24 else '24:00' }}"></div>
+                            {% else %}
+                            <button type="button" class="cell free" data-room="{{ info.name }}" data-hour="{{ hour }}" title="{{ info.name }} · {{ '%02d:00'|format(hour) }} free" aria-label="{{ info.name }} free at {{ '%02d:00'|format(hour) }}"></button>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <section class="content-grid" id="booking">
+            <div class="panel booking-panel">
+                <div class="section-heading">
+                    <div><p class="eyebrow">MAKE IT HAPPEN</p><h2>Book a room</h2></div>
+                    <span class="step-pill">01 / RESERVE</span>
+                </div>
+                <form action="{{ url_for('book') }}" method="POST">
+                    <label for="name">Your name</label>
+                    <input id="name" name="name" type="text" placeholder="e.g. Arnav" maxlength="60" required>
+
+                    <label for="room">Choose a room</label>
+                    <select id="room" name="room" required>
+                        <option value="">Select a study room</option>
+                        {% for info in room_info %}
+                        {% if loop.first or info.floor != room_info[loop.index0 - 1].floor %}<optgroup label="{{ info.floor }}">{% endif %}
+                        <option value="{{ info.name }}">{{ info.name }} · {{ info.seats }} seats · {{ info.type }}</option>
+                        {% if loop.last or info.floor != room_info[loop.index0 + 1].floor %}</optgroup>{% endif %}
+                        {% endfor %}
+                    </select>
+
+                    <div class="form-row">
+                        <div>
+                            <label for="date">Booking date</label>
+                            <input id="date" name="date" type="date" value="{{ selected }}" min="{{ today }}" required>
+                        </div>
+                        <div>
+                            <label for="start">Start hour</label>
+                            <select id="start" name="start" required>
+                                <option value="">Start</option>
+                                {% for hour in range(0, 24) %}
+                                <option value="{{ hour }}">{{ "%02d:00"|format(hour) }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="end">End hour</label>
+                            <select id="end" name="end" required>
+                                <option value="">End</option>
+                                {% for hour in range(1, 25) %}
+                                <option value="{{ hour }}">{{ "%02d:00"|format(hour) if hour < 24 else "24:00" }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <p class="hint">Bookings are made in whole-hour slots. For example, 10:00 to 12:00. You can book today or any future date.</p>
+                    <button class="submit-btn" type="submit">Confirm booking <span>→</span></button>
+                </form>
+            </div>
+
+            <aside class="panel info-panel">
+                <p class="eyebrow">HOW IT WORKS</p>
+                <h2>Three steps.<br>Zero clashes.</h2>
+                <div class="how-step"><span>01</span><div><strong>Pick your room</strong><p>Choose from the campus study spaces.</p></div></div>
+                <div class="how-step"><span>02</span><div><strong>Select your time</strong><p>Choose a date and your preferred hours.</p></div></div>
+                <div class="how-step"><span>03</span><div><strong>Lock it in</strong><p>CampusSlot checks for overlaps before saving.</p></div></div>
+                <div class="rule-note"><span>✦</span><p><strong>Smart overlap rule</strong><br>A booking is rejected if its time clashes with an existing booking for the same room and date.</p></div>
+            </aside>
+        </section>
+
+        <section class="panel bookings-panel" id="schedule">
+            <div class="section-heading">
+                <div><p class="eyebrow">THE SCHEDULE</p><h2>{% if show_all %}All bookings{% else %}Bookings on {{ selected_label }}{% endif %}</h2></div>
+                <div class="heading-actions">
+                    <span class="step-pill">{{ bookings|length }} SHOWN</span>
+                    {% if show_all %}<a class="step-pill pill-link" href="{{ url_for('index', date=selected) }}#schedule">This date only</a>
+                    {% else %}<a class="step-pill pill-link" href="{{ url_for('index', date=selected, view='all') }}#schedule">Show all dates ({{ total_count }})</a>{% endif %}
+                </div>
+            </div>
+            {% if bookings %}
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>STUDENT</th><th>ROOM</th><th>DATE</th><th>TIME</th><th>ACTION</th></tr></thead>
+                    <tbody>
+                    {% for booking in bookings %}
+                    <tr>
+                        <td class="student-cell">{{ booking.name }}</td>
+                        <td><span class="room-chip">{{ booking.room }}</span></td>
+                        <td>{{ booking.date }}</td>
+                        <td>{{ "%02d:00"|format(booking.start|int) }} – {{ "%02d:00"|format(booking.end|int) if booking.end|int < 24 else "24:00" }}</td>
+                        <td>
+                            <form class="cancel-form" action="{{ url_for('cancel', booking_id=booking.booking_id) }}" method="POST" onsubmit="return confirm('Cancel this booking?');">
+                                <input type="hidden" name="date" value="{{ selected }}">
+                                {% if show_all %}<input type="hidden" name="view" value="all">{% endif %}
+                                <button class="cancel-btn" type="submit">Cancel</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state"><span>✧</span><strong>{% if show_all %}No bookings yet{% else %}Nothing booked on this date{% endif %}</strong><p>{% if show_all %}Your next focused study session starts here.{% else %}Every room is free. Grab your favourite!{% endif %}</p></div>
+            {% endif %}
+        </section>
+
+        <footer><span>CampusSlot © 2026</span><span>BUILT FOR BETTER CAMPUS DAYS <b>✦</b></span></footer>
+    </main>
+    <script>
+    // Click a free slot in the grid to prefill the booking form.
+    document.querySelectorAll(".cell.free").forEach(function (cell) {
+        cell.addEventListener("click", function () {
+            var hour = parseInt(cell.dataset.hour, 10);
+            document.getElementById("room").value = cell.dataset.room;
+            document.getElementById("date").value = document.getElementById("date-select").value;
+            document.getElementById("start").value = hour;
+            document.getElementById("end").value = hour + 1;
+            document.getElementById("booking").scrollIntoView({ behavior: "smooth" });
+            document.getElementById("name").focus({ preventScroll: true });
+        });
+    });
+    </script>
+</body>
+</html>
